@@ -9,6 +9,26 @@ A Java application that finds exact playoff clinch and elimination scenarios for
 - Whether a team **controls its own destiny** (clinches by winning out), and what happens if it loses out.
 - Results that **must happen** for a team to stay alive.
 - Teams it can end up in a **total-points tiebreaker** with. When a tie comes down to points, the team is shown as points-dependent, because final points totals aren't known yet.
+- A **group-chat summary** at the end, short enough to paste into a text thread (see below).
+
+## Group-chat summary
+
+The normal output ends with a short block using team abbreviations (ESPN's, or made from the name if a team has none). Run with `--sms` to print only that block, e.g. to pipe it to the clipboard. Example:
+
+```
+TOS Fantasy - Wk 14 (last wk), top 6 in
+IN: POOL 10-3, RPD 9-4
+OUT: WC 3-10
+
+MILL 6-7
+ IN: W & (HB>WES or POOL>CC)
+ PF: (W & WES>HB & CC>POOL) or (L & HB>WES & POOL>CC)
+ OUT: L & (CC>POOL or WES>HB)
+
+W/L = own game, X>Y = X beats Y. PF = points-for tiebreak decides, * = unless PF tiebreak flips it
+```
+
+`IN*` means in unless a points-for tiebreak goes against them; `OUT*` means out unless they win one.
 
 ## Tiebreakers
 

@@ -13,6 +13,9 @@ public class Main implements Callable<Integer> {
     @Option(names = { "-c", "--config" }, description = "Path to configuration file (default: config.json)")
     private String configPath = "config.json";
 
+    @Option(names = { "--sms" }, description = "Print only the group-chat summary (it is also at the end of the normal output)")
+    private boolean sms;
+
     @Option(names = { "--generate-config" }, description = "Generate a sample configuration file and exit")
     private boolean generateConfig;
 
@@ -33,19 +36,22 @@ public class Main implements Callable<Integer> {
                 return 0;
             }
 
+            // In SMS mode only the summary goes to stdout, so it can be copied or piped as-is.
+            java.io.PrintStream log = sms ? System.err : System.out;
+
             // Load configuration
-            System.out.println("Fantasy Football Playoff Clinch Scenarios");
-            System.out.println("========================================\n");
-            System.out.printf("Loading configuration from: %s\n", configPath);
+            log.println("Fantasy Football Playoff Clinch Scenarios");
+            log.println("========================================\n");
+            log.printf("Loading configuration from: %s\n", configPath);
 
             Config config = Config.load(configPath);
-            System.out.println("Configuration loaded: " + config);
-            System.out.println();
+            log.println("Configuration loaded: " + config);
+            log.println();
 
             // Use current year if not specified in config
             int seasonYear = (config.getYear() != null) ? config.getYear() : java.time.Year.now().getValue();
 
-            System.out.printf("Fetching league data (League ID: %d, Year: %d)...\n",
+            log.printf("Fetching league data (League ID: %d, Year: %d)...\n",
                     config.getLeagueId(), seasonYear);
 
             // Step 1: Fetch league data from ESPN API
@@ -56,21 +62,25 @@ public class Main implements Callable<Integer> {
                     config.getSwid());
             League league = client.fetchLeagueData();
 
-            System.out.println("League data loaded successfully!\n");
+            log.println("League data loaded successfully!\n");
 
             if (league.getRemainingMatchups().isEmpty()) {
-                System.out.println("No regular-season games remain. Showing final standings.\n");
+                log.println("No regular-season games remain. Showing final standings.\n");
             }
 
             // Step 2: Check every remaining win/loss outcome
             ScenarioEngine engine = new ScenarioEngine(league);
-            System.out.printf("Checking %,d win/loss outcomes (%d remaining games)...%n",
+            log.printf("Checking %,d win/loss outcomes (%d remaining games)...%n",
                     engine.getTotalOutcomes(), engine.getGames().size());
             long startTime = System.nanoTime();
             ClinchAnalyzer analyzer = new ClinchAnalyzer(league, engine);
-            System.out.printf("Done in %.2f seconds%n", (System.nanoTime() - startTime) / 1e9);
+            log.printf("Done in %.2f seconds%n", (System.nanoTime() - startTime) / 1e9);
 
             // Step 3: Report
+            if (sms) {
+                System.out.print(analyzer.generateSmsReport());
+                return 0;
+            }
             System.out.println(analyzer.generateSummaryReport());
             System.out.println(analyzer.generateClinchScenariosReport());
 
@@ -80,6 +90,11 @@ public class Main implements Callable<Integer> {
                 System.out.println("=".repeat(78));
                 System.out.println(analyzer.getRemainingSchedule());
             }
+
+            System.out.println("=".repeat(78));
+            System.out.println("GROUP CHAT SUMMARY (copy below the line)");
+            System.out.println("=".repeat(78));
+            System.out.print(analyzer.generateSmsReport());
 
             return 0; // Success
 

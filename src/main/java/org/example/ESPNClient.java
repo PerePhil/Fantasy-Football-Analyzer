@@ -217,6 +217,10 @@ public class ESPNClient {
         }
 
         Team team = new Team(teamId, teamName);
+        String abbrev = teamJson.optString("abbrev", "").trim();
+        if (!abbrev.isEmpty()) {
+            team.setAbbrev(abbrev);
+        }
 
         // Parse record
         JSONObject record = teamJson.getJSONObject("record");

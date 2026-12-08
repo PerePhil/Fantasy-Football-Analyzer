@@ -11,6 +11,7 @@ import java.util.Map;
 public class Team {
     private final int teamId;
     private final String teamName;
+    private String abbrev; // short name, e.g. ESPN's 2-4 letter abbreviation
     private int wins;
     private int losses;
     private int ties;
@@ -39,6 +40,7 @@ public class Team {
     public Team(Team other) {
         this.teamId = other.teamId;
         this.teamName = other.teamName;
+        this.abbrev = other.abbrev;
         this.wins = other.wins;
         this.losses = other.losses;
         this.ties = other.ties;
@@ -57,6 +59,15 @@ public class Team {
 
     public String getTeamName() {
         return teamName;
+    }
+
+    /** Short name, or null if none was set. */
+    public String getAbbrev() {
+        return abbrev;
+    }
+
+    public void setAbbrev(String abbrev) {
+        this.abbrev = abbrev;
     }
 
     public int getWins() {
