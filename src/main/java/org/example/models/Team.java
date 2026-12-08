@@ -11,6 +11,7 @@ import java.util.Map;
 public class Team {
     private final int teamId;
     private final String teamName;
+    private String abbrev; // short name, e.g. ESPN's 2-4 letter abbreviation
     private int wins;
     private int losses;
     private int ties;
@@ -19,6 +20,7 @@ public class Team {
     private final List<Integer> remainingOpponents; // List of opponent team IDs
     private final Map<Integer, Integer> headToHeadWins; // opponentId -> wins against that opponent
     private final Map<Integer, Integer> headToHeadLosses; // opponentId -> losses against that opponent
+    private final Map<Integer, Integer> headToHeadTies; // opponentId -> tied games against that opponent
 
     public Team(int teamId, String teamName) {
         this.teamId = teamId;
@@ -31,12 +33,14 @@ public class Team {
         this.remainingOpponents = new ArrayList<>();
         this.headToHeadWins = new HashMap<>();
         this.headToHeadLosses = new HashMap<>();
+        this.headToHeadTies = new HashMap<>();
     }
 
     // Copy constructor for simulation
     public Team(Team other) {
         this.teamId = other.teamId;
         this.teamName = other.teamName;
+        this.abbrev = other.abbrev;
         this.wins = other.wins;
         this.losses = other.losses;
         this.ties = other.ties;
@@ -45,6 +49,7 @@ public class Team {
         this.remainingOpponents = new ArrayList<>(other.remainingOpponents);
         this.headToHeadWins = new HashMap<>(other.headToHeadWins);
         this.headToHeadLosses = new HashMap<>(other.headToHeadLosses);
+        this.headToHeadTies = new HashMap<>(other.headToHeadTies);
     }
 
     // Getters
@@ -54,6 +59,15 @@ public class Team {
 
     public String getTeamName() {
         return teamName;
+    }
+
+    /** Short name, or null if none was set. */
+    public String getAbbrev() {
+        return abbrev;
+    }
+
+    public void setAbbrev(String abbrev) {
+        this.abbrev = abbrev;
     }
 
     public int getWins() {
@@ -128,6 +142,14 @@ public class Team {
 
     public void recordHeadToHeadLoss(int opponentId) {
         headToHeadLosses.merge(opponentId, 1, Integer::sum);
+    }
+
+    public void recordHeadToHeadTie(int opponentId) {
+        headToHeadTies.merge(opponentId, 1, Integer::sum);
+    }
+
+    public int getHeadToHeadTies(int opponentId) {
+        return headToHeadTies.getOrDefault(opponentId, 0);
     }
 
     public int getHeadToHeadWins(int opponentId) {

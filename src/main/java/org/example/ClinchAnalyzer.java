@@ -91,7 +91,7 @@ public class ClinchAnalyzer {
         sb.append("PLAYOFF CLINCH REPORT\n");
         sb.append(RULE).append('\n');
         sb.append(league).append('\n');
-        sb.append("Tiebreakers: win % -> head-to-head among tied teams -> total points for\n");
+        sb.append("Tiebreakers (ESPN, one seed at a time): win % -> head-to-head if all tied teams met equally -> points for\n");
         sb.append(RULE).append("\n\n");
 
         sb.append(String.format("%-30s %8s %9s  %s%n", "Team", "Record", "PF", "Status"));
@@ -256,6 +256,200 @@ public class ClinchAnalyzer {
             default:
                 return "n/a";
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Group-chat (SMS) report
+    // ------------------------------------------------------------------
+
+    /** Fates in the order the SMS report lists them, with their short labels. */
+    private static final Fate[] SMS_FATES = {
+            Fate.CLINCHED, Fate.IN_UNLESS_POINTS, Fate.POINTS_DECIDE, Fate.OUT_UNLESS_POINTS, Fate.ELIMINATED };
+    private static final String[] SMS_LABELS = { "IN", "IN*", "PF", "OUT*", "OUT" };
+
+    /**
+     * Short plain-text summary meant to be pasted into a group chat: ESPN's
+     * team abbreviations, one block per team still alive, and this week's
+     * conditions written as "X>Y" (X beats Y).
+     */
+    public String generateSmsReport() {
+        Map<Integer, String> ab = abbreviations();
+        int k = engine.getWeekGameCount();
+        List<Team> teams = getSortedTeams();
+        StringBuilder sb = new StringBuilder();
+
+        sb.append(league.getLeagueName());
+        if (k == 0) {
+            sb.append(" - final");
+        } else {
+            sb.append(" - Wk ").append(engine.getNextWeek());
+            if (engine.getGames().size() == k) {
+                sb.append(" (last wk)");
+            }
+        }
+        sb.append(", top ").append(engine.getPlayoffSpots()).append(" in\n");
+
+        List<String> in = new ArrayList<>(), out = new ArrayList<>();
+        for (Team t : teams) {
+            Status st = result.status(t.getTeamId());
+            String entry = ab.get(t.getTeamId()) + " " + t.getRecord();
+            if (st == Status.CLINCHED) {
+                in.add(entry);
+            } else if (st == Status.ELIMINATED) {
+                out.add(entry);
+            }
+        }
+        if (!in.isEmpty()) {
+            sb.append("IN: ").append(String.join(", ", in)).append('\n');
+        }
+        if (!out.isEmpty()) {
+            sb.append("OUT: ").append(String.join(", ", out)).append('\n');
+        }
+
+        boolean usedPoints = false;
+        boolean usedGames = false;
+        for (Team t : teams) {
+            int id = t.getTeamId();
+            if (result.status(id) != Status.ALIVE) {
+                continue;
+            }
+            sb.append('\n').append(ab.get(id)).append(' ').append(t.getRecord()).append('\n');
+            if (k == 0) {
+                sb.append(" ").append(smsLabel(result.fate(id))).append('\n');
+                usedPoints = true;
+                continue;
+            }
+            Map<Fate, List<Integer>> byFate = new EnumMap<>(Fate.class);
+            for (int o = 0; o < (1 << k); o++) {
+                byFate.computeIfAbsent(result.fateAfterWeek(id, o), f -> new ArrayList<>()).add(o);
+            }
+            boolean any = false;
+            for (int f = 0; f < SMS_FATES.length; f++) {
+                List<Integer> outcomes = byFate.get(SMS_FATES[f]);
+                if (outcomes == null) {
+                    continue;
+                }
+                any = true;
+                usedPoints |= f >= 1 && f <= 3;
+                String cond = smsCondition(id, BooleanMinimizer.minimize(k, outcomes), ab);
+                usedGames |= cond.contains(">");
+                sb.append(' ').append(SMS_LABELS[f]).append(": ").append(cond).append('\n');
+            }
+            if (!any) {
+                sb.append(" Nothing settled this wk\n");
+            } else if (byFate.containsKey(Fate.UNDECIDED)) {
+                sb.append(" Else: still alive\n");
+            }
+        }
+
+        if (usedGames || usedPoints) {
+            sb.append('\n');
+            List<String> legend = new ArrayList<>();
+            if (usedGames) {
+                legend.add("W/L = own game, X>Y = X beats Y");
+            }
+            if (usedPoints) {
+                legend.add("PF = points-for tiebreak decides, * = unless PF tiebreak flips it");
+            }
+            sb.append(String.join(". ", legend)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String smsLabel(Fate fate) {
+        for (int f = 0; f < SMS_FATES.length; f++) {
+            if (SMS_FATES[f] == fate) {
+                return SMS_LABELS[f] + (f >= 1 && f <= 3 ? " (PF tiebreak)" : "");
+            }
+        }
+        return "TBD";
+    }
+
+    /** "W & (A>B or C>D)"-style condition for one team from minimized terms. */
+    private String smsCondition(int teamId, List<Term> terms, Map<Integer, String> ab) {
+        List<String> owns = new ArrayList<>();          // "W", "L" or "" per term
+        List<List<String>> others = new ArrayList<>();  // other games per term
+        for (Term term : terms) {
+            if (term.care() == 0) {
+                return "any result";
+            }
+            String own = "";
+            List<String> parts = new ArrayList<>();
+            for (int g = 0; g < engine.getWeekGameCount(); g++) {
+                if ((term.care() >> g & 1) == 0) {
+                    continue;
+                }
+                Matchup m = engine.getGames().get(g);
+                boolean homeWins = (term.value() >> g & 1) == 0;
+                int winner = homeWins ? m.getHomeTeamId() : m.getAwayTeamId();
+                int loser = homeWins ? m.getAwayTeamId() : m.getHomeTeamId();
+                if (winner == teamId) {
+                    own = "W";
+                } else if (loser == teamId) {
+                    own = "L";
+                } else {
+                    parts.add(ab.get(winner) + ">" + ab.get(loser));
+                }
+            }
+            owns.add(own);
+            others.add(parts);
+        }
+
+        // Every alternative needs the same own result (and has other games): factor it out.
+        String shared = owns.get(0);
+        boolean factor = terms.size() > 1 && !shared.isEmpty();
+        for (int i = 0; i < terms.size() && factor; i++) {
+            factor = owns.get(i).equals(shared) && !others.get(i).isEmpty();
+        }
+        if (factor) {
+            List<String> alts = new ArrayList<>();
+            for (List<String> parts : others) {
+                String alt = String.join(" & ", parts);
+                alts.add(parts.size() > 1 ? "(" + alt + ")" : alt);
+            }
+            return shared + " & (" + String.join(" or ", alts) + ")";
+        }
+
+        // Alternatives that depend on the team's own game come first.
+        List<String[]> alts = new ArrayList<>();
+        for (int i = 0; i < terms.size(); i++) {
+            List<String> parts = new ArrayList<>(others.get(i));
+            if (!owns.get(i).isEmpty()) {
+                parts.add(0, owns.get(i));
+            }
+            String alt = String.join(" & ", parts);
+            alts.add(new String[] { owns.get(i).isEmpty() ? "1" : "0",
+                    terms.size() > 1 && parts.size() > 1 ? "(" + alt + ")" : alt });
+        }
+        alts.sort(Comparator.comparing((String[] a) -> a[0]));
+        List<String> out = new ArrayList<>();
+        for (String[] a : alts) {
+            out.add(a[1]);
+        }
+        return String.join(" or ", out);
+    }
+
+    /**
+     * Name per team for the summary: ESPN's abbreviation, or the full team
+     * name if ESPN has none. A number is added if two would read the same.
+     */
+    Map<Integer, String> abbreviations() {
+        Map<Integer, String> out = new HashMap<>();
+        Set<String> used = new HashSet<>();
+        List<Team> teams = new ArrayList<>(league.getTeams().values());
+        teams.sort(Comparator.comparingInt(Team::getTeamId));
+        for (Team t : teams) {
+            String base = t.getAbbrev() != null && !t.getAbbrev().isBlank()
+                    ? t.getAbbrev().trim()
+                    : t.getTeamName();
+            String name = base;
+            for (int i = 2; used.contains(name.toUpperCase()); i++) {
+                name = base + i;
+            }
+            used.add(name.toUpperCase());
+            out.put(t.getTeamId(), name);
+        }
+        return out;
     }
 
     /** Remaining schedule, for verbose output. */
