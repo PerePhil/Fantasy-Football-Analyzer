@@ -268,8 +268,8 @@ public class ClinchAnalyzer {
     private static final String[] SMS_LABELS = { "IN", "IN*", "PF", "OUT*", "OUT" };
 
     /**
-     * Short plain-text summary meant to be pasted into a group chat: team
-     * abbreviations, one block per team still alive, and this week's
+     * Short plain-text summary meant to be pasted into a group chat: ESPN's
+     * team abbreviations, one block per team still alive, and this week's
      * conditions written as "X>Y" (X beats Y).
      */
     public String generateSmsReport() {
@@ -429,7 +429,10 @@ public class ClinchAnalyzer {
         return String.join(" or ", out);
     }
 
-    /** Unique short name per team: ESPN's abbreviation, else one made from the name. */
+    /**
+     * Name per team for the summary: ESPN's abbreviation, or the full team
+     * name if ESPN has none. A number is added if two would read the same.
+     */
     Map<Integer, String> abbreviations() {
         Map<Integer, String> out = new HashMap<>();
         Set<String> used = new HashSet<>();
@@ -437,8 +440,8 @@ public class ClinchAnalyzer {
         teams.sort(Comparator.comparingInt(Team::getTeamId));
         for (Team t : teams) {
             String base = t.getAbbrev() != null && !t.getAbbrev().isBlank()
-                    ? t.getAbbrev().replaceAll("\\s+", "")
-                    : makeAbbrev(t.getTeamName());
+                    ? t.getAbbrev().trim()
+                    : t.getTeamName();
             String name = base;
             for (int i = 2; used.contains(name.toUpperCase()); i++) {
                 name = base + i;
@@ -447,22 +450,6 @@ public class ClinchAnalyzer {
             out.put(t.getTeamId(), name);
         }
         return out;
-    }
-
-    /** Initials of a multi-word name (up to 4), else the first 4 letters, upper case. */
-    static String makeAbbrev(String name) {
-        String[] words = name.replaceAll("[^A-Za-z0-9 ]", "").trim().split("\\s+");
-        StringBuilder sb = new StringBuilder();
-        if (words.length >= 2) {
-            for (String w : words) {
-                if (!w.isEmpty() && sb.length() < 4) {
-                    sb.append(w.charAt(0));
-                }
-            }
-        } else if (words.length == 1) {
-            sb.append(words[0], 0, Math.min(4, words[0].length()));
-        }
-        return sb.length() == 0 ? "TEAM" : sb.toString().toUpperCase();
     }
 
     /** Remaining schedule, for verbose output. */

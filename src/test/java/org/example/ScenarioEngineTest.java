@@ -203,7 +203,7 @@ class ScenarioEngineTest {
                 new double[] { 1000, 1200, 1, 1 });
         lg.getTeam(1).setAbbrev("ACE");
         lg.getTeam(2).setAbbrev("BOB");
-        // C and D have no abbreviation: made from the name ("C", "D").
+        // C and D have no ESPN abbreviation, so their full names ("C", "D") are used.
         game(lg, 10, 1, 3);
         game(lg, 10, 2, 4);
         String sms = new ClinchAnalyzer(lg, new ScenarioEngine(lg)).generateSmsReport();
@@ -213,14 +213,6 @@ class ScenarioEngineTest {
         assertTrue(sms.contains(" PF: (W & BOB>D) or (L & D>BOB)\n"), sms);
         assertTrue(sms.contains(" OUT: L & BOB>D\n"), sms);
         assertFalse(sms.contains("A 5-4"), sms); // full names not used when abbreviations exist
-    }
-
-    @Test
-    void generatedAbbreviations() {
-        assertEquals("AGO", ClinchAnalyzer.makeAbbrev("A Golden Opportunity"));
-        assertEquals("MILL", ClinchAnalyzer.makeAbbrev("MillerTime"));
-        assertEquals("RPD", ClinchAnalyzer.makeAbbrev("Rickie's Professional Diddlers"));
-        assertEquals("TEAM", ClinchAnalyzer.makeAbbrev("!!!"));
     }
 
     // ---------------------------------------------------------------

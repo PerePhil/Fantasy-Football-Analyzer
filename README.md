@@ -13,7 +13,7 @@ A Java application that finds exact playoff clinch and elimination scenarios for
 
 ## Group-chat summary
 
-The normal output ends with a short block using team abbreviations (ESPN's, or made from the name if a team has none). Run with `--sms` to print only that block, e.g. to pipe it to the clipboard. Example:
+The normal output ends with a short block using each team's ESPN abbreviation (the one set in ESPN's team settings; the full name is used if a team has none). Run with `--sms` to print only that block, e.g. to pipe it to the clipboard. Example (abbreviations are illustrative):
 
 ```
 TOS Fantasy - Wk 14 (last wk), top 6 in
