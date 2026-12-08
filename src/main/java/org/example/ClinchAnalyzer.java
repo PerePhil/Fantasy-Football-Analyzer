@@ -91,7 +91,7 @@ public class ClinchAnalyzer {
         sb.append("PLAYOFF CLINCH REPORT\n");
         sb.append(RULE).append('\n');
         sb.append(league).append('\n');
-        sb.append("Tiebreakers: win % -> head-to-head among tied teams -> total points for\n");
+        sb.append("Tiebreakers (ESPN, one seed at a time): win % -> head-to-head if all tied teams met equally -> points for\n");
         sb.append(RULE).append("\n\n");
 
         sb.append(String.format("%-30s %8s %9s  %s%n", "Team", "Record", "PF", "Status"));

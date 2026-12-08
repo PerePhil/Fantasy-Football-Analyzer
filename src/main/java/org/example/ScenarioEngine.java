@@ -42,6 +42,8 @@ public class ScenarioEngine {
     // Starting state, by team index.
     private final int[] wins, losses, ties;
     private final int[][] h2h;
+    private final int[][] gameTies;  // played games between two teams that ended level
+    private final int[][] meetings;  // all regular-season games between two teams
     private final double[] pointsFor;
     private final boolean[] hasGamesLeft;
 
@@ -71,6 +73,8 @@ public class ScenarioEngine {
         losses = new int[n];
         ties = new int[n];
         h2h = new int[n][n];
+        gameTies = new int[n][n];
+        meetings = new int[n][n];
         pointsFor = new double[n];
         hasGamesLeft = new boolean[n];
         for (int i = 0; i < n; i++) {
@@ -86,6 +90,12 @@ public class ScenarioEngine {
             Team t = teamList.get(i);
             for (int j = 0; j < n; j++) {
                 h2h[i][j] = t.getHeadToHeadWins(teamIds[j]);
+                gameTies[i][j] = t.getHeadToHeadTies(teamIds[j]);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                meetings[i][j] = h2h[i][j] + h2h[j][i] + gameTies[i][j];
             }
         }
 
@@ -126,6 +136,8 @@ public class ScenarioEngine {
             teamGameMask[home[g]] |= 1L << g;
             teamGameMask[away[g]] |= 1L << g;
             teamAwayMask[away[g]] |= 1L << g;
+            meetings[home[g]][away[g]]++;
+            meetings[away[g]][home[g]]++;
         }
     }
 
@@ -156,7 +168,7 @@ public class ScenarioEngine {
         final int[][] hh = new int[n][];
         final int[] state = new int[n];
         final long[] leafRivals = new long[n];
-        final TieBreaker tb = new TieBreaker(spots, pointsFor, hasGamesLeft);
+        final TieBreaker tb = new TieBreaker(spots, pointsFor, hasGamesLeft, meetings, gameTies);
 
         Task() {
             for (int i = 0; i < n; i++) {

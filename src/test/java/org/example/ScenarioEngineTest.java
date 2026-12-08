@@ -100,6 +100,59 @@ class ScenarioEngineTest {
     }
 
     @Test
+    void headToHeadSkippedWhenTiedTeamsDidNotAllMeet() {
+        // ESPN's own example: A beat B, D beat A, B and D never met. All 7-5.
+        // Head-to-head is invalid for the three, so B takes the first seed on points;
+        // then it resets and D beats A head-to-head.
+        double[] pf = { 825, 918, 720 };
+        League one = league(1, new int[][] { { 7, 5 }, { 7, 5 }, { 7, 5 } }, pf);
+        beat(one, 1, 2);
+        beat(one, 3, 1);
+        Result r1 = new ScenarioEngine(one).run();
+        assertEquals(Status.ELIMINATED, r1.status(1));
+        assertEquals(Status.CLINCHED, r1.status(2)); // most points, though 0-1 head-to-head
+        assertEquals(Status.ELIMINATED, r1.status(3)); // 1-0 head-to-head isn't enough
+
+        League two = league(2, new int[][] { { 7, 5 }, { 7, 5 }, { 7, 5 } }, pf);
+        beat(two, 1, 2);
+        beat(two, 3, 1);
+        Result r2 = new ScenarioEngine(two).run();
+        assertEquals(Status.ELIMINATED, r2.status(1)); // more points than D, but lost to D
+        assertEquals(Status.CLINCHED, r2.status(2));
+        assertEquals(Status.CLINCHED, r2.status(3));
+    }
+
+    @Test
+    void headToHeadUsedWhenEveryPairMetTwice() {
+        // A swept B and C; B and C split. Every pair met twice, so A wins on head-to-head.
+        League lg = league(1, new int[][] { { 8, 6 }, { 8, 6 }, { 8, 6 } }, new double[] { 1000, 1500, 1400 });
+        beat(lg, 1, 2);
+        beat(lg, 1, 2);
+        beat(lg, 1, 3);
+        beat(lg, 1, 3);
+        beat(lg, 2, 3);
+        beat(lg, 3, 2);
+        Result r = new ScenarioEngine(lg).run();
+        assertEquals(Status.CLINCHED, r.status(1));
+    }
+
+    @Test
+    void unevenMeetingsGoStraightToPoints() {
+        // Same results, but A and B met three times: head-to-head is invalid, B has the most points.
+        League lg = league(1, new int[][] { { 8, 6 }, { 8, 6 }, { 8, 6 } }, new double[] { 1000, 1500, 1400 });
+        beat(lg, 1, 2);
+        beat(lg, 1, 2);
+        beat(lg, 2, 1);
+        beat(lg, 1, 3);
+        beat(lg, 1, 3);
+        beat(lg, 2, 3);
+        beat(lg, 3, 2);
+        Result r = new ScenarioEngine(lg).run();
+        assertEquals(Status.CLINCHED, r.status(2));
+        assertEquals(Status.ELIMINATED, r.status(1));
+    }
+
+    @Test
     void openPointsTieIsPointsDependentAndHeadToHeadSettlesIt() {
         // 1 spot, final week. A and B both 5-4; A plays C, B plays D (both winless).
         League lg = league(1, new int[][] { { 5, 4 }, { 5, 4 }, { 0, 9 }, { 0, 9 } },
@@ -162,9 +215,9 @@ class ScenarioEngineTest {
     void matchesReferenceOnRandomLeagues() {
         Random rnd = new Random(7);
         for (int trial = 0; trial < 300; trial++) {
-            int n = 4 + rnd.nextInt(4);           // 4..7 teams
+            int n = 4 + rnd.nextInt(3);           // 4..6 teams
             int spots = 1 + rnd.nextInt(n - 1);
-            int weeks = 1 + rnd.nextInt(3);
+            int weeks = 1 + rnd.nextInt(2);
             int[][] rec = new int[n][2];
             double[] pf = new double[n];
             for (int i = 0; i < n; i++) {
@@ -203,9 +256,9 @@ class ScenarioEngineTest {
     }
 
     /**
-     * Independent check: for each outcome, decide in/out under worst-case and
-     * best-case points by actually setting final points (+huge for teams with
-     * games left on one side, +0 on the other) and running a plain sort.
+     * Independent check: for each outcome, rank the teams under every finishing
+     * order of points for that the current totals allow, with ESPN's seeding
+     * rules applied directly. In for every order = IN, out for every order = OUT.
      */
     static final class Reference {
         final League lg;
@@ -228,9 +281,7 @@ class ScenarioEngineTest {
             for (long o = 0; o < (1L << games.size()); o++) {
                 if (weekOutcome >= 0 && (o & ((1L << weekGames) - 1)) != weekOutcome)
                     continue;
-                boolean worstIn = isIn(teamId, o, false);
-                boolean bestIn = isIn(teamId, o, true);
-                seen |= worstIn ? 1 : bestIn ? 2 : 4;
+                seen |= outcome(teamId, o);
             }
             if (seen == 1)
                 return Fate.CLINCHED;
@@ -245,7 +296,8 @@ class ScenarioEngineTest {
             return Fate.UNDECIDED;
         }
 
-        boolean isIn(int teamId, long outcome, boolean favourable) {
+        /** 1 = in for every points order, 4 = out for every one, 2 = depends. */
+        int outcome(int teamId, long outcome) {
             Map<Integer, Team> t = new HashMap<>();
             for (Team x : lg.getTeams().values())
                 t.put(x.getTeamId(), new Team(x));
@@ -262,19 +314,57 @@ class ScenarioEngineTest {
                 playing.add(w);
                 playing.add(l);
             }
-            for (Team x : t.values()) {
-                boolean boost = playing.contains(x.getTeamId()) && (x.getTeamId() == teamId) == favourable;
-                if (boost)
-                    x.addPointsFor(1e6);
+            List<Team> teams = new ArrayList<>(t.values());
+            boolean in = false, out = false;
+            for (List<Team> pfOrder : permutations(teams)) {
+                if (!possible(pfOrder, playing))
+                    continue;
+                Map<Team, Integer> pfRank = new HashMap<>(); // lower = more points
+                for (int i = 0; i < pfOrder.size(); i++)
+                    pfRank.put(pfOrder.get(i), i);
+                List<Team> order = rank(new ArrayList<>(teams), pfRank);
+                boolean made = false;
+                for (int i = 0; i < spots; i++)
+                    made |= order.get(i).getTeamId() == teamId;
+                in |= made;
+                out |= !made;
             }
-            List<Team> order = rank(new ArrayList<>(t.values()));
-            for (int i = 0; i < spots; i++)
-                if (order.get(i).getTeamId() == teamId)
-                    return true;
-            return false;
+            return in && out ? 2 : in ? 1 : 4;
         }
 
-        static List<Team> rank(List<Team> teams) {
+        /** A team with no games left can't finish above a team that already has more points. */
+        static boolean possible(List<Team> pfOrder, Set<Integer> playing) {
+            for (int i = 0; i < pfOrder.size(); i++) {
+                Team hi = pfOrder.get(i);
+                for (int j = i + 1; j < pfOrder.size(); j++) {
+                    Team lo = pfOrder.get(j);
+                    if (!playing.contains(hi.getTeamId()) && lo.getPointsFor() > hi.getPointsFor())
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        static List<List<Team>> permutations(List<Team> teams) {
+            List<List<Team>> out = new ArrayList<>();
+            permute(new ArrayList<>(teams), 0, out);
+            return out;
+        }
+
+        static void permute(List<Team> a, int k, List<List<Team>> out) {
+            if (k == a.size()) {
+                out.add(new ArrayList<>(a));
+                return;
+            }
+            for (int i = k; i < a.size(); i++) {
+                Collections.swap(a, k, i);
+                permute(a, k + 1, out);
+                Collections.swap(a, k, i);
+            }
+        }
+
+        /** ESPN seeding: win %, then one seed at a time among tied teams. */
+        static List<Team> rank(List<Team> teams, Map<Team, Integer> pfRank) {
             teams.sort(Comparator.comparingDouble(Team::getWinPercentage).reversed());
             List<Team> out = new ArrayList<>();
             int i = 0;
@@ -282,39 +372,44 @@ class ScenarioEngineTest {
                 int j = i;
                 while (j < teams.size() && teams.get(j).getWinPercentage() == teams.get(i).getWinPercentage())
                     j++;
-                out.addAll(h2h(new ArrayList<>(teams.subList(i, j))));
+                List<Team> group = new ArrayList<>(teams.subList(i, j));
+                while (!group.isEmpty()) {
+                    Team next = nextSeed(group, pfRank);
+                    out.add(next);
+                    group.remove(next);
+                }
                 i = j;
             }
             return out;
         }
 
-        static List<Team> h2h(List<Team> group) {
-            if (group.size() == 1)
-                return group;
-            Map<Team, Double> pct = new HashMap<>();
-            for (Team a : group) {
-                int w = 0, l = 0;
-                for (Team b : group) {
-                    w += a.getHeadToHeadWins(b.getTeamId());
-                    l += b.getHeadToHeadWins(a.getTeamId());
+        static Team nextSeed(List<Team> group, Map<Team, Integer> pfRank) {
+            List<Team> contenders = group;
+            if (group.size() > 1 && evenlyPlayed(group)) {
+                Map<Team, Integer> h2hWins = new HashMap<>();
+                for (Team a : group) {
+                    int w = 0;
+                    for (Team b : group)
+                        w += a.getHeadToHeadWins(b.getTeamId());
+                    h2hWins.put(a, w);
                 }
-                pct.put(a, w + l == 0 ? 0.5 : (double) w / (w + l));
+                int best = Collections.max(h2hWins.values());
+                contenders = new ArrayList<>();
+                for (Team a : group)
+                    if (h2hWins.get(a) == best)
+                        contenders.add(a);
             }
-            group.sort(Comparator.comparingDouble((Team a) -> pct.get(a)).reversed());
-            if (pct.get(group.get(0)).equals(pct.get(group.get(group.size() - 1)))) {
-                group.sort(Comparator.comparingDouble(Team::getPointsFor).reversed());
-                return group;
-            }
-            List<Team> out = new ArrayList<>();
-            int i = 0;
-            while (i < group.size()) {
-                int j = i;
-                while (j < group.size() && pct.get(group.get(j)).equals(pct.get(group.get(i))))
-                    j++;
-                out.addAll(h2h(new ArrayList<>(group.subList(i, j))));
-                i = j;
-            }
-            return out;
+            return Collections.min(contenders, Comparator.comparingInt(pfRank::get));
+        }
+
+        static boolean evenlyPlayed(List<Team> group) {
+            Set<Integer> counts = new HashSet<>();
+            for (int a = 0; a < group.size(); a++)
+                for (int b = a + 1; b < group.size(); b++) {
+                    Team x = group.get(a), y = group.get(b);
+                    counts.add(x.getHeadToHeadWins(y.getTeamId()) + y.getHeadToHeadWins(x.getTeamId()));
+                }
+            return counts.size() <= 1;
         }
     }
 }

@@ -138,8 +138,10 @@ public class ESPNClient {
                             away.recordHeadToHeadWin(matchup.getHomeTeamId());
                             home.recordHeadToHeadLoss(matchup.getAwayTeamId());
                         }
+                    } else {
+                        home.recordHeadToHeadTie(matchup.getAwayTeamId());
+                        away.recordHeadToHeadTie(matchup.getHomeTeamId());
                     }
-                    // Note: ties don't affect head-to-head tiebreaker
                 }
             } else {
                 // Add remaining opponents to teams for future games
@@ -152,6 +154,12 @@ public class ESPNClient {
                     away.addRemainingOpponent(matchup.getHomeTeamId());
                 }
             }
+        }
+
+        JSONArray divisions = scheduleSettings.optJSONArray("divisions");
+        if (divisions != null && divisions.length() > 1) {
+            System.err.printf("Warning: this league has %d divisions. ESPN seeds division winners first, "
+                    + "which is not modelled, so the scenarios may be wrong.%n", divisions.length());
         }
 
         warnOnRecordMismatch(league);

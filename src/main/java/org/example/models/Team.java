@@ -19,6 +19,7 @@ public class Team {
     private final List<Integer> remainingOpponents; // List of opponent team IDs
     private final Map<Integer, Integer> headToHeadWins; // opponentId -> wins against that opponent
     private final Map<Integer, Integer> headToHeadLosses; // opponentId -> losses against that opponent
+    private final Map<Integer, Integer> headToHeadTies; // opponentId -> tied games against that opponent
 
     public Team(int teamId, String teamName) {
         this.teamId = teamId;
@@ -31,6 +32,7 @@ public class Team {
         this.remainingOpponents = new ArrayList<>();
         this.headToHeadWins = new HashMap<>();
         this.headToHeadLosses = new HashMap<>();
+        this.headToHeadTies = new HashMap<>();
     }
 
     // Copy constructor for simulation
@@ -45,6 +47,7 @@ public class Team {
         this.remainingOpponents = new ArrayList<>(other.remainingOpponents);
         this.headToHeadWins = new HashMap<>(other.headToHeadWins);
         this.headToHeadLosses = new HashMap<>(other.headToHeadLosses);
+        this.headToHeadTies = new HashMap<>(other.headToHeadTies);
     }
 
     // Getters
@@ -128,6 +131,14 @@ public class Team {
 
     public void recordHeadToHeadLoss(int opponentId) {
         headToHeadLosses.merge(opponentId, 1, Integer::sum);
+    }
+
+    public void recordHeadToHeadTie(int opponentId) {
+        headToHeadTies.merge(opponentId, 1, Integer::sum);
+    }
+
+    public int getHeadToHeadTies(int opponentId) {
+        return headToHeadTies.getOrDefault(opponentId, 0);
     }
 
     public int getHeadToHeadWins(int opponentId) {

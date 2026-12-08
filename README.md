@@ -12,9 +12,15 @@ A Java application that finds exact playoff clinch and elimination scenarios for
 
 ## Tiebreakers
 
+ESPN's default seeding for leagues without divisions:
+
 1. Win percentage
-2. Head-to-head record among the tied teams (combined record for 3+ teams; any smaller group still tied starts over at head-to-head)
-3. Total points for
+2. Teams tied on win percentage are seeded one at a time. For each seed:
+   - **Head-to-head** record among the remaining tied teams, but only if every pair of them played each other the same number of times. Otherwise this step is skipped.
+   - **Total points for**, if head-to-head was skipped or left two or more teams level at the top (compared among just those teams).
+3. After each seed is given out, the process starts again at head-to-head for the teams still tied.
+
+ESPN's later steps (division record, points against, coin flip) only matter for exactly equal points and are not modelled.
 
 ## Requirements
 
@@ -55,7 +61,8 @@ For private leagues, you'll need your ESPN authentication cookies:
 - Uses ESPN's unofficial API (may change without notice)
 - Checks all $2^n$ outcomes for $n$ remaining games. On 4 cores: 24 games (12 teams, 4 weeks left) takes about 2 seconds; 30 games (12 teams, 5 weeks left) takes about 1.5 minutes. More than 34 remaining games is refused.
 - A remaining game ending in an exact tie is not treated as a possible result.
-- Divisions and extra games (such as a weekly league-median win) are not modelled. A warning is printed if ESPN's standings don't match the schedule.
+- Divisions (ESPN seeds division winners first) and extra games (such as a weekly league-median win) are not modelled. A warning is printed if the league has divisions or if ESPN's standings don't match the schedule.
+- Custom tiebreakers set by a League Manager are not read; ESPN's default order is assumed.
 
 ## Acknowledgments
 
